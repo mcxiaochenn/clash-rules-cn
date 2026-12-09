@@ -122,6 +122,27 @@ Loon 的 `geoip-url` 使用 `Country.mmdb`，`ipasn-url` 使用 `GeoLite2-ASN.mm
   - [CDN 地址](https://cdn.jsdelivr.net/gh/mcxiaochenn/clash-rules-cn@rules/GeoLite2-ASN.mmdb)
   - 上游：[P3TERX/GeoLite.mmdb](https://github.com/P3TERX/GeoLite.mmdb)，数据归 MaxMind，遵循该上游列明的 GeoLite2 许可条款。
 
+#### classical 文本规则集（behavior: classical / format: text）
+
+与上面的 YAML 规则集一一对应，同一份数据同时发布为 classical 文本规则集，供 **MiSub、SubConverter 等按 classical 消费的下游**使用（例如 MiSub 外部模板的 `ruleset=` 行）。
+
+- 路径前缀：`https://cdn.jsdelivr.net/gh/mcxiaochenn/clash-rules-cn@rules/`（备用 `https://raw.githubusercontent.com/mcxiaochenn/clash-rules-cn/rules/`）
+- 13 个文件与 YAML 同名，仅扩展名为 `.list`：`direct-domain`、`proxy-domain`、`reject-domain`、`private-domain`、`apple-direct`、`icloud-domain`、`gfwlist-domain`、`non-china-tld`、`common-software`、`ai-domain`、`telegram-ip`、`lan-reserved-ip`、`china-ip`
+- 内容是不带策略的 `类型,匹配值` 行（如 `DOMAIN-SUFFIX,openai.com`）；比 YAML domain 规则集多保留 `DOMAIN-KEYWORD`，并剔除 `PROCESS-NAME`/`USER-AGENT` 这类依赖客户端运行时的规则
+
+```yaml
+rule-providers:
+  ai-domain:
+    type: http
+    behavior: classical
+    format: text
+    url: "https://cdn.jsdelivr.net/gh/mcxiaochenn/clash-rules-cn@rules/ai-domain.list"
+    path: ./ruleset/ai-domain.list
+    interval: 86400
+```
+
+> ⚠️ 按 classical 消费的下游**必须用 `.list`，不要用 `.yaml`**。`behavior: domain` 的 YAML 被当成 classical 时，`-.example.com` 这类条目会逐条解析失败，mihomo 只打 warning 并静默得到空规则集，表现为「某类流量规则完全不生效」。
+
 ### 使用方式
 
 要想使用本项目的规则集，只需要在 Clash 配置文件中添加如下 `rule-providers` 和 `rules`。
@@ -373,7 +394,7 @@ go run ./cmd/builder
 go run ./cmd/check
 ```
 
-`rules/` 下保留 13 个 YAML，并生成 `rules/loon/` 下的 18 个 LSR、一个 LCF 及署名/许可文件。写入、刷新、必需组合源缺失或产物校验失败会终止构建。发布前检查规则类型、协议族、重复条目、空文件、配置引用及 MMDB 标记。
+`rules/` 下保留 13 个 YAML 与 13 个同名 `.list` classical 文本规则集，并生成 `rules/loon/` 下的 18 个 LSR、一个 LCF 及署名/许可文件。写入、刷新、必需组合源缺失或产物校验失败会终止构建。发布前检查规则类型、协议族、重复条目、空文件、配置引用及 MMDB 标记。
 
 CI 先将产物完整暂存，再发布到 `rules` 分支；Release 同步提供全部格式。保留原有更新触发方式。验证分为固定输入下的 Clash 字节兼容测试、Loon 格式测试、真实上游构建和线上产物检查；真机导入与实际网络体验需单独验证。
 

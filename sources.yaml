@@ -173,6 +173,16 @@ upstream:
     entries:
       - "chatgpt.com"
 
+  # AI 编程接口补漏（上游 AI 列表未覆盖，多为 Gemini Code Assist / Vertex AI / Mistral）
+  # Gemini 编程类接口漏掉时会落到 googleapis.com 的普通代理规则，
+  # 被自动选择组带到香港等 Gemini 不提供服务的地区，表现为「区域不支持」。
+  ai_coding:
+    parser: "static"
+    entries:
+      - "cloudaicompanion.googleapis.com"
+      - "aiplatform.googleapis.com"
+      - "mistral.ai"
+
   # anti-AD 广告域名
   anti_ad:
     url: "https://raw.githubusercontent.com/privacy-protection-tools/anti-AD/master/anti-ad-domains.txt"
@@ -308,7 +318,7 @@ output:
     filename: "ai-domain.yaml"
     description: "AI 服务相关域名"
     behavior: "domain"
-    sources: ["ai_dler", "ai_sukkaw", "ai_connershua", "ai_openai", "ai_gemini", "ai_claude", "ai_copilot", "ai_chatgpt"]
+    sources: ["ai_dler", "ai_sukkaw", "ai_connershua", "ai_openai", "ai_gemini", "ai_claude", "ai_copilot", "ai_chatgpt", "ai_coding"]
     # 上游误分类纠错：这几个不是 AI 服务，是上游收集 AI 规则时把 Google 全家桶扫进来了。
     # 剔除后自动落回 proxy_domain（已含 .play.google.com、.googleusercontent.com）。
     exclude:

@@ -55,7 +55,7 @@ jobs:
         run: |
           go run ./cmd/check
           mkdir -p "$RUNNER_TEMP/rules-publish/loon"
-          cp rules/*.yaml geoip/*.mmdb "$RUNNER_TEMP/rules-publish/"
+          cp rules/*.yaml rules/*.list geoip/*.mmdb "$RUNNER_TEMP/rules-publish/"
           cp rules/loon/*.lsr rules/loon/*.lcf rules/loon/LICENSE rules/loon/README.md "$RUNNER_TEMP/rules-publish/loon/"
 
       - name: Get date
@@ -70,7 +70,7 @@ jobs:
           git checkout --orphan rules
           git rm -rf .
           cp -R "$RUNNER_TEMP/rules-publish/." .
-          git add -f *.yaml *.mmdb loon/
+          git add -f *.yaml *.list *.mmdb loon/
           git diff --staged --quiet || git commit -m "chore: 更新规则文件 [$(date -u '+%Y-%m-%d %H:%M UTC')]"
           git push origin rules --force
 
@@ -107,6 +107,7 @@ jobs:
           body: ${{ steps.notes.outputs.body }}
           files: |
             ${{ runner.temp }}/rules-publish/*.yaml
+            ${{ runner.temp }}/rules-publish/*.list
             ${{ runner.temp }}/rules-publish/*.mmdb
             ${{ runner.temp }}/rules-publish/loon/*.lsr
             ${{ runner.temp }}/rules-publish/loon/*.lcf

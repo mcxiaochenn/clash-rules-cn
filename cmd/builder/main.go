@@ -129,12 +129,20 @@ func main() {
 			log.Fatalf("写入 %s 失败: %v", ruleName, err)
 		}
 
-		loonFilename := strings.TrimSuffix(rule.Filename, filepath.Ext(rule.Filename)) + ".lsr"
-		if err := lw.WriteLoon(loonFilename, merger.ApplyExclude(merger.MergeLoon(allEntries, rule.Behavior), rule.Exclude)); err != nil {
+		// Loon 与 classical 文本规则集共用同一份转换结果：
+		// Loon 供 .lcf 订阅引用，.list 供 MiSub/SubConverter 等按 classical 消费。
+		classicalEntries := merger.ApplyExclude(merger.MergeLoon(allEntries, rule.Behavior), rule.Exclude)
+		baseFilename := strings.TrimSuffix(rule.Filename, filepath.Ext(rule.Filename))
+		loonFilename := baseFilename + ".lsr"
+		if err := lw.WriteLoon(loonFilename, classicalEntries); err != nil {
 			log.Fatalf("写入 %s 失败: %v", loonFilename, err)
 		}
+		listFilename := baseFilename + ".list"
+		if err := w.WriteClashList(listFilename, classicalEntries); err != nil {
+			log.Fatalf("写入 %s 失败: %v", listFilename, err)
+		}
 
-		log.Printf("生成 %s 完成: %d 条规则", rule.Filename, len(merged))
+		log.Printf("生成 %s / %s / %s 完成: %d 条规则", rule.Filename, loonFilename, listFilename, len(merged))
 	}
 
 	for name, rule := range cfg.LoonOutput {

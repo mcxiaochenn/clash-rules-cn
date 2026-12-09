@@ -1,5 +1,12 @@
 # 变更记录
 
+## 2026-11-21
+
+- 新增 13 个 classical 文本规则集 `rules/<base>.list`（与 YAML 同名），供 MiSub、SubConverter 等按 classical 消费的下游使用；内容复用 Loon 的转换结果，保留 `DOMAIN-KEYWORD`、剔除 `PROCESS-NAME`/`USER-AGENT`。
+- 发布流程同步带上 `.list`：CI 暂存、`rules` 分支提交与 Release 资产均包含；`cmd/check` 增加文本规则集的非空、逐行合法与去重校验。
+- `ai-domain` 补充 Gemini Code Assist、Vertex AI、Mistral 域名（`cloudaicompanion.googleapis.com`、`aiplatform.googleapis.com`、`mistral.ai`），避免 Gemini 编程类流量落到普通 Google 代理规则后被自动选择组带到不支持地区。
+- 文档补充 classical 文本规则集说明：按 classical 消费时必须用 `.list`，用 `behavior: domain` 的 YAML 会逐条解析失败并静默变成空规则集。
+
 ## 2026-10-30
 
 - 新增 18 个 Loon 原生规则及可莉自动配置的六项订阅换源版本。

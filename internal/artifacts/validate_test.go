@@ -15,7 +15,7 @@ func TestPublishGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cases := []string{"valid", "missing-rule", "empty-rule", "invalid-rule", "duplicate-rule", "changed-config", "missing-mmdb", "invalid-mmdb", "empty-yaml", "extra-rule", "malformed-yaml", "legacy-gfw", "wrong-asn-type"}
+	cases := []string{"valid", "missing-rule", "empty-rule", "invalid-rule", "duplicate-rule", "changed-config", "missing-mmdb", "invalid-mmdb", "empty-yaml", "extra-rule", "malformed-yaml", "legacy-gfw", "wrong-asn-type", "missing-list", "invalid-list"}
 	for _, name := range cases {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
@@ -36,6 +36,7 @@ func TestPublishGate(t *testing.T) {
 			}
 			for _, rule := range cfg.Output {
 				write(filepath.Join(rulesDir, rule.Filename), "payload:\n  - example.com\n")
+				write(filepath.Join(rulesDir, strings.TrimSuffix(rule.Filename, ".yaml")+".list"), "DOMAIN-SUFFIX,example.com\n")
 				write(filepath.Join(loonDir, strings.TrimSuffix(rule.Filename, ".yaml")+".lsr"), "DOMAIN,example.com\n")
 			}
 			for _, rule := range cfg.LoonOutput {
@@ -79,6 +80,12 @@ func TestPublishGate(t *testing.T) {
 				write(filepath.Join(geoDir, cfg.GeoIP.Files[0].Filename), "not mmdb")
 			case "empty-yaml":
 				write(filepath.Join(rulesDir, "ai-domain.yaml"), "payload: []\n")
+			case "missing-list":
+				if err := os.Remove(filepath.Join(rulesDir, "ai-domain.list")); err != nil {
+					t.Fatal(err)
+				}
+			case "invalid-list":
+				write(filepath.Join(rulesDir, "ai-domain.list"), "payload:\n  - example.com\n")
 			case "legacy-gfw":
 				write(filepath.Join(rulesDir, "gfwlist-domain.yaml"), "payload:\n  - .http:\n  - .https:\n")
 			case "malformed-yaml":

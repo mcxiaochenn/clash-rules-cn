@@ -46,6 +46,11 @@ func Validate(cfg *config.Config, rulesDir, geoDir string) error {
 			return fmt.Errorf("%s 包含非字符串规则", rule.Filename)
 		}
 		expected[strings.TrimSuffix(rule.Filename, filepath.Ext(rule.Filename))+".lsr"] = true
+		// classical 文本规则集与 YAML 规则集成对发布，任何一侧缺失都说明产物不完整。
+		listFile := strings.TrimSuffix(rule.Filename, filepath.Ext(rule.Filename)) + ".list"
+		if err := validateClashListFile(filepath.Join(rulesDir, listFile)); err != nil {
+			return err
+		}
 	}
 	for _, rule := range cfg.LoonOutput {
 		expected[rule.Filename] = true
@@ -116,6 +121,40 @@ func Validate(cfg *config.Config, rulesDir, geoDir string) error {
 		if !bytes.Contains(body[metadataStart+len(marker):], []byte(expectedType)) {
 			return fmt.Errorf("数据库 %s 类型错误，预期 %s", file.Filename, expectedType)
 		}
+	}
+	return nil
+}
+
+// validateClashListFile 校验 classical 文本规则集：非空、逐行合法、无重复。
+func validateClashListFile(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	seen := make(map[string]bool)
+	count := 0
+	for scanner.Scan() {
+		line := scanner.Text()
+		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if err := writer.ValidateClashListLine(line); err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+		if seen[line] {
+			return fmt.Errorf("%s 存在重复规则: %s", path, line)
+		}
+		seen[line] = true
+		count++
+	}
+	if err := scanner.Err(); err != nil {
+		return err
+	}
+	if count == 0 {
+		return fmt.Errorf("Clash 文本规则 %s 为空", path)
 	}
 	return nil
 }

@@ -34,7 +34,7 @@ The compiled binary is `builder` (or `builder.exe` on Windows), output to projec
 
 **依赖：** 仅一个外部依赖 `gopkg.in/yaml.v3 v3.0.1`，Go 版本 1.22。已有 Loon 语法、IPv6、合并、Clash 字节兼容、固定模板及发布产物检查测试。
 
-**分支策略：** `main` 分支存放源码，`rules` 分支存放构建产物（`.yaml` + `.mmdb`），CI 在 main 构建后将产物 force push 到 rules 分支并打 `rules-<timestamp>` tag 创建 Release。
+**分支策略：** `main` 分支存放源码，`rules` 分支存放构建产物（`.yaml` + `.list` + `.mmdb` + `loon/`），CI 在 main 构建后将产物 force push 到 rules 分支并打 `rules-<timestamp>` tag 创建 Release。
 
 ## Architecture
 
@@ -81,6 +81,7 @@ sources.yaml config
 - `behavior: domain` → DOMAIN-SUFFIX outputs `.domain`, DOMAIN outputs `domain`, DOMAIN-KEYWORD is **skipped** (incompatible)
 - `behavior: ipcidr` → outputs CIDR string directly
 - `behavior: classical` → outputs `TYPE,payload`
+- `.list`（`WriteClashList`）→ 输出 `TYPE,payload` 行，供 classical 消费；只保留 DOMAIN / DOMAIN-SUFFIX / DOMAIN-KEYWORD / IP-CIDR / IP-CIDR6，`PROCESS-NAME`/`USER-AGENT` 必须剔除，否则 mihomo 逐条解析失败后静默得到空规则集
 
 ## Configuration
 
@@ -97,7 +98,7 @@ sources.yaml config
 
 ## Output
 
-13 rule files in `rules/` (10 domain-type, 3 IP-CIDR-type) plus GeoIP MMDB/ASN files in `geoip/`. Rules are published to the `rules` branch and accessible via CDN:
+13 YAML rule files in `rules/` (10 domain-type, 3 IP-CIDR-type)，同时为每个输出生成一份同名 classical 文本规则集 `rules/<base>.list`（供 MiSub/SubConverter 等按 classical 消费），外加 GeoIP MMDB/ASN 文件在 `geoip/`。规则发布到 `rules` 分支，通过以下地址访问：
 - `https://raw.githubusercontent.com/mcxiaochenn/clash-rules-cn/rules/{filename}`
 - `https://cdn.jsdelivr.net/gh/mcxiaochenn/clash-rules-cn@rules/{filename}`
 
@@ -117,5 +118,5 @@ sources.yaml config
 - `sources.yaml` 的 `loon_output` 仅用于五个 Loon 组合输出，复用 OutputRule，使用 classical 行为。
 - Loon 写出前恢复 applications 进程规则并清理域名行内注释，保留关键词和 IPv6 类型；Clash 用兼容路径保持旧输出字节。
 - 固定可莉模板在 `templates/loon/`，替换六项分流及两项数据库 URL，并将配置中的 GitHub 资源统一转换为 cdn.jsdelivr.net；不能修改其他配置或自动追随上游；独立 CC BY-NC-SA 4.0 许可。
-- `go run ./cmd/check` 校验发布产物；CI 暂存后发布根目录 YAML/MMDB 和 `loon/`，Release 同步附带新文件。
+- `go run ./cmd/check` 校验发布产物；CI 暂存后发布根目录 YAML/`.list`/MMDB 和 `loon/`，Release 同步附带新文件。
 - 测试通过不等于真机验收；首次发布后需核验 Raw 地址和 Release 内容。
