@@ -200,13 +200,17 @@ func NewV2flyDLCParser() *V2flyDLCParser {
 }
 
 func (p *V2flyDLCParser) Parse(data []byte) ([]types.Entry, error) {
-	return p.parseRecursive(data)
+	return p.parseRecursive(data, "")
 }
 
-// parseRecursive 递归解析（支持 include）
-func (p *V2flyDLCParser) parseRecursive(data []byte) ([]types.Entry, error) {
+// parseRecursive 递归解析（支持 include 与 @tag 属性过滤）
+func (p *V2flyDLCParser) parseRecursive(data []byte, requiredTag string) ([]types.Entry, error) {
 	var entries []types.Entry
-	var includeNames []string
+	type includeTarget struct {
+		name string
+		tag  string
+	}
+	var includes []includeTarget
 
 	// 第一遍：收集所有 include 指令和直接条目
 	scanner := scannerFromBytes(data)
@@ -216,50 +220,64 @@ func (p *V2flyDLCParser) parseRecursive(data []byte) ([]types.Entry, error) {
 			continue
 		}
 
-		// 处理 include 指令
+		// 处理 include 指令（格式：include:name 或 include:name@tag）
 		if strings.HasPrefix(line, "include:") {
-			includeName := strings.TrimPrefix(line, "include:")
-			includeName = strings.TrimSpace(includeName)
-
-			// 移除可能的 @ 后缀（如 @cn）
-			if idx := strings.Index(includeName, "@"); idx != -1 {
-				includeName = includeName[:idx]
+			includeExpr := strings.TrimSpace(strings.TrimPrefix(line, "include:"))
+			if idx := strings.Index(includeExpr, "#"); idx != -1 {
+				includeExpr = strings.TrimSpace(includeExpr[:idx])
+			}
+			if includeExpr == "" {
+				continue
 			}
 
-			// 检查是否已访问过（防止循环引用）
+			includeName, includeTag, _ := strings.Cut(includeExpr, "@")
+			includeName = strings.TrimSpace(includeName)
+			includeTag = strings.TrimSpace(includeTag)
+			if includeName == "" {
+				continue
+			}
+
+			// 内层未指定 @tag 时继承外层过滤标签（如 include:google@cn 再 include 子文件）
+			effectiveTag := includeTag
+			if effectiveTag == "" {
+				effectiveTag = requiredTag
+			}
+
+			// 按 (文件名, 过滤标签) 去重，避免同名文件在不同 tag 下互相覆盖
+			visitKey := includeName + "@" + effectiveTag
 			p.visitedMu.Lock()
-			if !p.visited[includeName] {
-				p.visited[includeName] = true
-				includeNames = append(includeNames, includeName)
+			if !p.visited[visitKey] {
+				p.visited[visitKey] = true
+				includes = append(includes, includeTarget{name: includeName, tag: effectiveTag})
 			}
 			p.visitedMu.Unlock()
 			continue
 		}
 
-		entry := p.parseLine(line)
+		entry := p.parseLine(line, requiredTag)
 		if entry != nil {
 			entries = append(entries, *entry)
 		}
 	}
 
 	// 第二遍：并发下载并解析所有 include 文件
-	if len(includeNames) > 0 {
+	if len(includes) > 0 {
 		type includeResult struct {
 			entries []types.Entry
 		}
 
-		results := make([]includeResult, len(includeNames))
+		results := make([]includeResult, len(includes))
 		var wg sync.WaitGroup
 
-		for i, name := range includeNames {
+		for i, inc := range includes {
 			wg.Add(1)
-			go func(idx int, includeName string) {
+			go func(idx int, target includeTarget) {
 				defer wg.Done()
-				includeEntries, err := p.fetchAndParse(includeName)
+				includeEntries, err := p.fetchAndParse(target.name, target.tag)
 				if err == nil {
 					results[idx] = includeResult{entries: includeEntries}
 				}
-			}(i, name)
+			}(i, inc)
 		}
 
 		wg.Wait()
@@ -273,8 +291,8 @@ func (p *V2flyDLCParser) parseRecursive(data []byte) ([]types.Entry, error) {
 	return entries, nil
 }
 
-// parseLine 解析单行内容
-func (p *V2flyDLCParser) parseLine(line string) *types.Entry {
+// parseLine 解析单行内容，并按 requiredTag 过滤 @tag 属性
+func (p *V2flyDLCParser) parseLine(line string, requiredTag string) *types.Entry {
 	// 跳过 include 指令
 	if strings.HasPrefix(line, "include:") {
 		return nil
@@ -285,66 +303,102 @@ func (p *V2flyDLCParser) parseLine(line string) *types.Entry {
 		return nil
 	}
 
-	// 格式: domain:example.com 或 full:example.com 或 keyword:example
-	// 也支持直接的域名（如 google.com）
+	entryType := "domain"
+	raw := strings.TrimSpace(line)
 	if strings.Contains(line, ":") {
 		parts := strings.SplitN(line, ":", 2)
 		if len(parts) != 2 {
 			return nil
 		}
+		entryType = parts[0]
+		raw = strings.TrimSpace(parts[1])
+	}
 
-		entryType := parts[0]
-		payload := strings.TrimSpace(parts[1])
+	payload, tags := splitV2flyPayloadAndTags(raw)
+	if payload == "" || !matchesV2flyTag(tags, requiredTag) {
+		return nil
+	}
 
-		// 移除可能的 @cn 等后缀
-		if idx := strings.Index(payload, " @"); idx != -1 {
-			payload = payload[:idx]
+	switch entryType {
+	case "domain":
+		return &types.Entry{
+			Type:    "DOMAIN-SUFFIX",
+			Payload: payload,
 		}
-
-		switch entryType {
-		case "domain":
-			return &types.Entry{
-				Type:    "DOMAIN-SUFFIX",
-				Payload: payload,
-			}
-		case "full":
-			return &types.Entry{
-				Type:    "DOMAIN",
-				Payload: payload,
-			}
-		case "keyword":
-			return &types.Entry{
-				Type:    "DOMAIN-KEYWORD",
-				Payload: payload,
-			}
+	case "full":
+		return &types.Entry{
+			Type:    "DOMAIN",
+			Payload: payload,
 		}
-	} else {
-		// 直接的域名（如 google.com）
-		payload := strings.TrimSpace(line)
-
-		// 移除可能的 @cn 等后缀
-		if idx := strings.Index(payload, " @"); idx != -1 {
-			payload = payload[:idx]
+	case "keyword":
+		return &types.Entry{
+			Type:    "DOMAIN-KEYWORD",
+			Payload: payload,
 		}
+	default:
+		return nil
+	}
+}
 
-		if payload != "" {
-			return &types.Entry{
-				Type:    "DOMAIN-SUFFIX",
-				Payload: payload,
+// splitV2flyPayloadAndTags 拆分 v2fly 规则行中的匹配值与 @tag 属性（忽略行内 # 注释）。
+func splitV2flyPayloadAndTags(raw string) (string, []string) {
+	fields := strings.Fields(raw)
+	if len(fields) == 0 {
+		return "", nil
+	}
+	payload := fields[0]
+	if strings.HasPrefix(payload, "#") || strings.HasPrefix(payload, "@") {
+		return "", nil
+	}
+	var tags []string
+	for _, field := range fields[1:] {
+		if strings.HasPrefix(field, "#") {
+			break
+		}
+		if strings.HasPrefix(field, "@") {
+			tag := strings.TrimPrefix(field, "@")
+			if tag != "" {
+				tags = append(tags, tag)
 			}
 		}
 	}
+	return payload, tags
+}
 
-	return nil
+// matchesV2flyTag 判断条目的 @tag 列表是否满足目标过滤标签（支持 !tag 否定语法）。
+func matchesV2flyTag(tags []string, requiredTag string) bool {
+	if requiredTag == "" {
+		return true
+	}
+	if strings.HasPrefix(requiredTag, "!") {
+		forbidden := strings.TrimPrefix(requiredTag, "!")
+		for _, tag := range tags {
+			if tag == forbidden {
+				return false
+			}
+		}
+		return true
+	}
+	negated := "!" + requiredTag
+	matched := false
+	for _, tag := range tags {
+		if tag == negated {
+			return false
+		}
+		if tag == requiredTag {
+			matched = true
+		}
+	}
+	return matched
 }
 
 // fetchAndParse 下载并解析指定的文件（带缓存）
-func (p *V2flyDLCParser) fetchAndParse(name string) ([]types.Entry, error) {
+func (p *V2flyDLCParser) fetchAndParse(name string, requiredTag string) ([]types.Entry, error) {
 	// 先检查全局缓存
 	globalV2flyCache.mu.RLock()
 	if cached, ok := globalV2flyCache.data[name]; ok {
 		globalV2flyCache.mu.RUnlock()
-		return p.parseRecursive(cached)
+		return p.parseRecursive(cached, requiredTag)
 	}
 	globalV2flyCache.mu.RUnlock()
 
@@ -371,7 +425,7 @@ func (p *V2flyDLCParser) fetchAndParse(name string) ([]types.Entry, error) {
 	globalV2flyCache.mu.Unlock()
 
 	// 递归解析
-	return p.parseRecursive(body)
+	return p.parseRecursive(body, requiredTag)
 }
 
 // ClassicalParser 解析 classical 格式（TYPE,payload）
