@@ -1,3 +1,9 @@
+> [!WARNING]
+> **仓库已迁移并归档**：本项目已与 `Clash_Override_Script_For_CN` 合并升级为全新统一仓库 👉 **[mcxiaochenn/net-rules-cn](https://github.com/mcxiaochenn/net-rules-cn)**。
+>
+> - 原规则地址 `mcxiaochenn/clash-rules-cn@rules/...` 已停止维护，请将订阅前缀替换为 `mcxiaochenn/net-rules-cn@rules/...`（支持 `.yaml` / `.list` / `loon/*.lsr` 及 GeoIP/ASN）。
+> - 新仓库同步提供脱敏客户端配置模板（Loon / mihomo）、mihomo 覆写脚本与每日自动构建。
+
 # Clash Rules CN  ![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/mcxiaochenn/clash-rules-cn/total?logo=github) ![GitHub Downloads (all assets, latest release)](https://img.shields.io/github/downloads/mcxiaochenn/clash-rules-cn/latest/total?logo=github) [![jsdelivr stats](https://data.jsdelivr.com/v1/package/gh/mcxiaochenn/clash-rules-cn/badge?style=rounded)](https://www.jsdelivr.com/package/gh/mcxiaochenn/clash-rules-cn)
 
 Clash 分流规则聚合系统，自动从多个上游源获取规则，合并去重后发布为 YAML rule-provider 文件。使用 GitHub Actions 自动构建（main 分支 push 忽略文档文件 + 每日 UTC 12:00 定时 + 手动触发），构建产物推送到 `rules` 分支并通过 Release 发布，保证规则最新。
